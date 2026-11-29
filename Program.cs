@@ -23,7 +23,7 @@ namespace renamer
       string directory = @"C:\Users\mike\OneDrive\Pictures\Children\New\04 - April";
       string[] files = Directory.GetFiles(directory);
 
-      Regex ideal = new Regex(@"(?<year>\d\d\d\d)-(?<month>\d\d)-(?<day>\d\d) (?<hour>\d\d)\.(?<minute>\d\d)\.(?<second>\d\d).[jpg|mp4]");
+      Regex ideal = new Regex(@"(?<year>\d\d\d\d)-(?<month>\d\d)-(?<day>\d\d) (?<hour>\d\d)\.(?<minute>\d\d)\.(?<second>\d\d)\.(jpg|mp4)");
 
       Regex[] regexes = new Regex[]{
         new Regex(@"IMG(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\(\d\))?.*.[jpg|jpeg]", RegexOptions.IgnoreCase),
@@ -40,6 +40,7 @@ namespace renamer
         new Regex(@"PXL_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?.[jpg|jpeg]", RegexOptions.IgnoreCase),
         new Regex(@"PXL_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?.NIGHT?.[jpg|jpeg]", RegexOptions.IgnoreCase),
         new Regex(@"PXL_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?.MP?.[jpg|jpeg]", RegexOptions.IgnoreCase),
+        new Regex(@"^PXL_(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})_(?<hour>\d{2})(?<minute>\d{2})(?<second>\d{2})\d{3}\.TS-\d{3}(\.MP)?\.(jpg|jpeg)$", RegexOptions.IgnoreCase),
       };
 
 
