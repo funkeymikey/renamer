@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using ImageMagick;
 using System.Text.RegularExpressions;
 
 namespace renamer
@@ -20,7 +21,7 @@ namespace renamer
 
 
       // dotnet run
-      string directory = @"C:\Users\mike\OneDrive\Pictures\Children\New\04 - April";
+      string directory = @"C:\Users\mike\OneDrive\Pictures\Children\New\07 - July";
       string[] files = Directory.GetFiles(directory);
 
       Regex ideal = new Regex(@"(?<year>\d\d\d\d)-(?<month>\d\d)-(?<day>\d\d) (?<hour>\d\d)\.(?<minute>\d\d)\.(?<second>\d\d)\.(jpg|mp4)");
@@ -34,6 +35,7 @@ namespace renamer
         new Regex(@"(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(_\d\d\d)?.[jpg|jpeg]", RegexOptions.IgnoreCase),
         new Regex(@"(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(_\d)?.[jpg|jpeg]", RegexOptions.IgnoreCase),
         new Regex(@"BURST(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d_COVER)?.[jpg|jpeg]", RegexOptions.IgnoreCase),
+        new Regex(@"^IMG_(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})_(?<hour>\d{2})(?<minute>\d{2})(?<second>\d{2})\.heic$", RegexOptions.IgnoreCase),
       };
 
       Regex[] utcRegexes = new Regex[]{
@@ -45,13 +47,20 @@ namespace renamer
 
 
       Regex[] movieRegexes = new Regex[]{
-        new Regex(@"PXL_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?.mp4", RegexOptions.IgnoreCase),
-        new Regex(@"VID_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?.mp4", RegexOptions.IgnoreCase),
-        new Regex(@"VID(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\(\d\))?.mp4", RegexOptions.IgnoreCase),
+          new Regex(@"^PXL_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?( - Trim)?\.mp4$", RegexOptions.IgnoreCase),
+          new Regex(@"^VID_(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)_(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\d\d\d)?( - Trim)?\.mp4$", RegexOptions.IgnoreCase),
+          new Regex(@"^VID(?<year>\d\d\d\d)(?<month>\d\d)(?<day>\d\d)(?<hour>\d\d)(?<minute>\d\d)(?<second>\d\d)(\(\d\))?( - Trim)?\.mp4$", RegexOptions.IgnoreCase),
       };
-      
-      List<string> unmatchedFiles =new List<string>();
-      
+
+      Regex[] epochRegexes = new Regex[]
+      {
+        new Regex(@"^(?<timestamp>\d{13})\.(jpg|jpeg)$", RegexOptions.IgnoreCase),
+        new Regex(@"^(?<timestamp>\d{13})\.mp4$", RegexOptions.IgnoreCase),
+      };
+
+
+      List<string> unmatchedFiles = new List<string>();
+
       foreach (string path in files)
       {
         string[] parts = path.Split(@"\");
@@ -99,8 +108,24 @@ namespace renamer
           }
         }
 
+        //if none of the other regexes matched, check the epoch regexes
+        if (match == null)
+        {
+          foreach (Regex regex in epochRegexes)
+          {
+            if (regex.IsMatch(filename))
+            {
+              match = regex.Match(filename);
+              extension = Path.GetExtension(filename).Equals(".mp4", StringComparison.OrdinalIgnoreCase)
+                  ? "mp4"
+                  : "jpg";
+              break;
+            }
+          }
+        }
+
         //if it's not ideal, and there's no matching regex, then log it
-        if(match == null)
+        if (match == null)
         {
           unmatchedFiles.Add(filename);
           continue;
@@ -108,7 +133,17 @@ namespace renamer
 
         //find the new name for the file
         string newName;
-        if(isUtc)
+
+        if (match.Groups["timestamp"].Success)
+        {
+          long timestamp = long.Parse(match.Groups["timestamp"].Value);
+          DateTime localDate = DateTimeOffset
+              .FromUnixTimeMilliseconds(timestamp)
+              .LocalDateTime;
+
+          newName = $"{localDate:yyyy-MM-dd HH.mm.ss}.{extension}";
+        }
+        else if (isUtc)
         {
           int yearUtc = int.Parse(match.Groups["year"].Value);
           int monthUtc = int.Parse(match.Groups["month"].Value);
@@ -119,7 +154,8 @@ namespace renamer
 
           DateTime utcDate = new DateTime(yearUtc, monthUtc, dayUtc, hourUtc, minuteUtc, secondUtc, DateTimeKind.Utc);
           DateTime localDate = utcDate.ToLocalTime();
-          newName = $"{localDate.Year.ToString().PadLeft(4, '0')}-{localDate.Month.ToString().PadLeft(2, '0')}-{localDate.Day.ToString().PadLeft(2, '0')} {localDate.Hour.ToString().PadLeft(2, '0')}.{localDate.Minute.ToString().PadLeft(2, '0')}.{localDate.Second.ToString().PadLeft(2, '0')}.{extension}";
+
+          newName = $"{localDate:yyyy-MM-dd HH.mm.ss}.{extension}";
         }
         else
         {
@@ -129,17 +165,44 @@ namespace renamer
           string hour = match.Groups["hour"].Value;
           string minute = match.Groups["minute"].Value;
           string second = match.Groups["second"].Value;
+
           newName = $"{year}-{month}-{day} {hour}.{minute}.{second}.{extension}";
         }
-        
-        //perform the rename
-        Console.WriteLine($"renaming {filename} to {newName}");
-        string newPath = path.Replace(filename, newName);
-        File.Move(path, newPath);
+
+        //perform the rename or conversion
+        string newPath = Path.Combine(directory, newName);
+
+        if (Path.GetExtension(filename).Equals(".heic", StringComparison.OrdinalIgnoreCase))
+        {
+          Console.WriteLine($"converting {filename} to {newName}");
+
+          if (File.Exists(newPath))
+          {
+            Console.WriteLine($"destination already exists: {newName}");
+            continue;
+          }
+
+          using (var image = new MagickImage(path))
+          {
+            image.AutoOrient();
+            image.Format = MagickFormat.Jpeg;
+            image.Quality = 95;
+            image.Write(newPath);
+          }
+
+          // Delete the original after successful conversion
+          File.Delete(path);
+        }
+        else
+        {
+          Console.WriteLine($"renaming {filename} to {newName}");
+          File.Move(path, newPath);
+        }
       }
-    
+
       //output these unmatched messsages all at the end
-      foreach (string fileToRename in unmatchedFiles){
+      foreach (string fileToRename in unmatchedFiles)
+      {
         Console.WriteLine($"need to rename {fileToRename}");
       }
 
